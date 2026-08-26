@@ -8,64 +8,40 @@ on:
 jobs:
   find:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Find Aug 2025 shopkeote videos via TikWM
+      - name: Install yt-dlp and ffmpeg
+        run: |
+          python -m pip install -U yt-dlp
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          mkdir -p out
+      - name: Enumerate and download Aug 2025 shopkeote posts
         shell: bash
         run: |
-          python - <<'PY'
-          import requests, json, time, os, datetime, pathlib
-          api='https://www.tikwm.com/api/user/posts'
-          cursor='0'
-          out=[]
-          seen=set()
-          target_start=datetime.datetime(2025,7,25,tzinfo=datetime.timezone.utc).timestamp()
-          target_end=datetime.datetime(2025,8,20,tzinfo=datetime.timezone.utc).timestamp()
-          for page in range(80):
-              r=requests.get(api,params={'unique_id':'shopkeote','count':35,'cursor':cursor},timeout=30)
-              print('page',page,'status',r.status_code,'cursor',cursor)
-              r.raise_for_status()
-              j=r.json()
-              if j.get('code') != 0:
-                  print(json.dumps(j)[:1000]); break
-              d=j.get('data') or {}
-              videos=d.get('videos') or []
-              if not videos: break
-              oldest=10**20
-              for v in videos:
-                  vid=str(v.get('video_id') or v.get('id') or '')
-                  if not vid or vid in seen: continue
-                  seen.add(vid)
-                  ct=int(v.get('create_time') or 0); oldest=min(oldest,ct or oldest)
-                  if target_start <= ct <= target_end:
-                      rec={k:v.get(k) for k in ['video_id','id','title','create_time','play','wmplay','hdplay','cover','origin_cover','duration','play_count','digg_count','comment_count','share_count']}
-                      rec['date']=datetime.datetime.fromtimestamp(ct,datetime.timezone.utc).isoformat()
-                      out.append(rec)
-              print('videos',len(videos),'matches',len(out),'oldest',datetime.datetime.fromtimestamp(oldest,datetime.timezone.utc) if oldest<10**20 else None)
-              if oldest <= target_start: break
-              cursor=str(d.get('cursor') or '')
-              if not d.get('hasMore') or not cursor: break
-              time.sleep(0.6)
-          pathlib.Path('out').mkdir(exist_ok=True)
-          pathlib.Path('out/matches.json').write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf-8')
-          print('MATCHES',json.dumps(out,ensure_ascii=False,indent=2))
-          # download every date-window candidate (bounded)
-          for i,v in enumerate(out[:30]):
-              url=v.get('play') or v.get('wmplay') or v.get('hdplay')
-              if not url: continue
-              try:
-                  rr=requests.get(url,timeout=60,headers={'User-Agent':'Mozilla/5.0'})
-                  print('download',i,rr.status_code,len(rr.content),url[:100])
-                  if rr.ok and len(rr.content)>10000:
-                      vid=str(v.get('video_id') or v.get('id') or i)
-                      pathlib.Path(f'out/{i:02d}_{v["date"][:10]}_{vid}.mp4').write_bytes(rr.content)
-              except Exception as e: print('download error',i,e)
-          PY
-      - name: Probe candidate files
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          for f in out/*.mp4; do echo "=== $f ==="; ffprobe -v error -show_entries format=duration:stream=codec_type,codec_name,width,height -of json "$f" || true; done
+          set +e
+          yt-dlp --ignore-errors --dump-single-json --flat-playlist \
+            'https://www.tiktok.com/@shopkeote' > out/profile.json 2>out/profile.err
+          echo '=== profile errors ==='; cat out/profile.err || true
+          echo '=== profile head ==='; head -c 3000 out/profile.json || true
+
+          yt-dlp --ignore-errors --no-overwrites \
+            --dateafter 20250724 --datebefore 20250821 \
+            --write-info-json --write-thumbnail \
+            -S 'res:720' \
+            -o 'out/%(upload_date)s_%(id)s.%(ext)s' \
+            'https://www.tiktok.com/@shopkeote' \
+            > out/download.log 2>&1
+          echo '=== download log tail ==='; tail -n 200 out/download.log || true
+
+          echo '=== files ==='; ls -lah out || true
+          for f in out/*.mp4 out/*.webm; do
+            [ -f "$f" ] || continue
+            echo "=== $f ==="
+            ffprobe -v error -show_entries format=duration:stream=codec_type,codec_name,width,height -of json "$f" || true
+          done
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: keote-aug-2025-candidates
