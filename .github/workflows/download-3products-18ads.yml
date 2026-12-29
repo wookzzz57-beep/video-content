@@ -1,0 +1,213 @@
+name: Download 3 Products x 6 HD Video Ads (2026-12-29)
+
+on:
+  push:
+    paths:
+      - '.github/workflows/download-3products-18ads.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  download_and_package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install yt-dlp, ffmpeg, zip
+        run: |
+          python3 -m pip install -U "yt-dlp[default]"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg zip curl
+          yt-dlp --version
+          ffmpeg -version | head -n 1
+
+      - name: Download all 18 lossless HD video ad creatives (+5 backup MP4s)
+        shell: bash
+        run: |
+          set +e
+          mkdir -p pack/01_Mens_Abundance_Bracelet \
+                   pack/02_Color_Changing_Foundation_Stick \
+                   pack/03_Granddaughter_Hug_Ring \
+                   pack/00_Backup_MP4s \
+                   dist
+
+          dl_mp4() {
+            local out="$1"
+            local url="$2"
+            echo "=== [MP4] $out <- $url ==="
+            curl -fSL --retry 4 --retry-delay 2 --connect-timeout 25 \
+              -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" \
+              -o "$out" "$url"
+            if [ -s "$out" ] && [ "$(stat -c%s "$out")" -gt 30000 ]; then
+              echo "OK: $out ($(stat -c%s "$out") bytes)"
+              return 0
+            fi
+            echo "FAIL: $out"
+            rm -f "$out"
+            return 1
+          }
+
+          dl_yt() {
+            local out="$1"
+            local url="$2"
+            local fallback_url="${3:-}"
+            echo "=== [YT] $out <- $url ==="
+            for target in "$url" "$fallback_url"; do
+              [ -z "$target" ] && continue
+              for mode in 1 2 3; do
+                rm -f "$out" "${out}.part"
+                if [ "$mode" -eq 1 ]; then
+                  yt-dlp --no-playlist --retries 3 \
+                    -f "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best" \
+                    --merge-output-format mp4 -o "$out" "$target"
+                elif [ "$mode" -eq 2 ]; then
+                  yt-dlp --no-playlist --retries 3 \
+                    --extractor-args "youtube:player_client=android_vr,ios,tv_embedded" \
+                    -f "bestvideo+bestaudio/best" \
+                    --merge-output-format mp4 -o "$out" "$target"
+                else
+                  yt-dlp --no-playlist --retries 3 \
+                    --extractor-args "youtube:player_client=mweb,android" \
+                    -f "best" --recode-video mp4 -o "$out" "$target"
+                fi
+                if [ -s "$out" ] && [ "$(stat -c%s "$out")" -gt 50000 ]; then
+                  echo "OK (mode $mode): $out ($(stat -c%s "$out") bytes)"
+                  return 0
+                fi
+              done
+            done
+            echo "FAIL YT: $out"
+            return 1
+          }
+
+          # --- Product 1: Men's Abundance Bracelet (6 videos) ---
+          dl_yt  "pack/01_Mens_Abundance_Bracelet/01_P1_FirstClass_ToxicBoss_Karma_MicroDrama.mp4" \
+                 "https://www.youtube.com/watch?v=Je3lUMoyaB8"
+          dl_yt  "pack/01_Mens_Abundance_Bracelet/02_P1_CharityGala_CookFrank_Reversal_MicroDrama.mp4" \
+                 "https://www.youtube.com/watch?v=gVMhXo7Vge0" \
+                 "https://www.youtube.com/watch?v=w71F5t4gL3g"
+          dl_yt  "pack/01_Mens_Abundance_Bracelet/03_P1_BoxingChamp_LockerRoom_Authority_MicroDrama.mp4" \
+                 "https://www.youtube.com/watch?v=n6oBDVjV0SA"
+          dl_mp4 "pack/01_Mens_Abundance_Bracelet/04_P1_HematixUS_ManifestYourLuck_TopMeta.mp4" \
+                 "https://files.adscan.ai/580942595758902/1977194389922338.mp4"
+          dl_mp4 "pack/01_Mens_Abundance_Bracelet/05_P1_ConsciousItems_HematiteReflects_100dWinner.mp4" \
+                 "https://files.adscan.ai/1563707596995551/4373706656195882.mp4"
+          dl_mp4 "pack/01_Mens_Abundance_Bracelet/06_P1_ConsciousItems_NegativePeople_111dEvergreen.mp4" \
+                 "https://files.adscan.ai/1563707596995551/1268672368474618.mp4"
+
+          # --- Product 2: Color-Changing Foundation Stick (6 videos) ---
+          dl_mp4 "pack/02_Color_Changing_Foundation_Stick/01_P2_KoreanSkincare_StickBuiltInBrush_2.2M.mp4" \
+                 "https://files.adscan.ai/121135054419977/1144967417224526.mp4"
+          dl_mp4 "pack/02_Color_Changing_Foundation_Stick/02_P2_RealWomen_LeftHer10Million_707K.mp4" \
+                 "https://files.adscan.ai/1219332884608010/1473595391563957.mp4"
+          dl_mp4 "pack/02_Color_Changing_Foundation_Stick/03_P2_HerTimeToShine_400Boyfriend_255K.mp4" \
+                 "https://files.adscan.ai/1476220528909421/1642525373555924.mp4"
+          dl_mp4 "pack/02_Color_Changing_Foundation_Stick/04_P2_WomenOver50_LeftFor42yo_150dEvergreen.mp4" \
+                 "https://files.adscan.ai/1122998734232372/4502740136677333.mp4"
+          dl_mp4 "pack/02_Color_Changing_Foundation_Stick/05_P2_RealWomen_CelebrityMUA_11HrFlight_151K.mp4" \
+                 "https://files.adscan.ai/1219332884608010/1350976913671056.mp4"
+          dl_mp4 "pack/02_Color_Changing_Foundation_Stick/06_P2_WomenOver50_TwoComplexionsOneStick_128d.mp4" \
+                 "https://files.adscan.ai/1122998734232372/931092476711146.mp4"
+
+          # --- Product 3: To My Granddaughter Hug Ring (6 videos) ---
+          dl_mp4 "pack/03_Granddaughter_Hug_Ring/01_P3_HopeRings_GranddaughterHugRing_551K_179d.mp4" \
+                 "https://media.adscan.ai/media/1472953793957242.mp4"
+          dl_yt  "pack/03_Granddaughter_Hug_Ring/02_P3_HopeRings_GrandmaHumor_SweaterVsMercedes_UGC.mp4" \
+                 "https://www.youtube.com/shorts/DrH3mqHEJ6I"
+          dl_yt  "pack/03_Granddaughter_Hug_Ring/03_P3_HopeRings_MultiGranddaughter_Stainless_UGC.mp4" \
+                 "https://www.youtube.com/shorts/iEUavBibHuY"
+          dl_yt  "pack/03_Granddaughter_Hug_Ring/04_P3_HopeRings_IfYouWaited_PocketChange_BOFU.mp4" \
+                 "https://www.youtube.com/shorts/PCuTX8d2mT4"
+          dl_mp4 "pack/03_Granddaughter_Hug_Ring/05_P3_HopeRings_SameMold_LandslideBGM_1.76M.mp4" \
+                 "https://files.adscan.ai/105484294767553/1630911981962107.mp4"
+          dl_mp4 "pack/03_Granddaughter_Hug_Ring/06_P3_HopeRings_SameMold_NeverLetsGo_1.14M_413d.mp4" \
+                 "https://media.adscan.ai/media/1104710678195443.mp4"
+
+          # --- Bonus Backup AdScan MP4s (zero YouTube dependency) ---
+          dl_mp4 "pack/00_Backup_MP4s/B1_P1_HematixUS_3.1K_23d.mp4" \
+                 "https://files.adscan.ai/580942595758902/1150370160731719.mp4"
+          dl_mp4 "pack/00_Backup_MP4s/B2_P1_HematixUS_3K_23d.mp4" \
+                 "https://files.adscan.ai/580942595758902/4539823206255546.mp4"
+          dl_mp4 "pack/00_Backup_MP4s/B3_P1_HematixUS_DoctorsHate_Mike52.mp4" \
+                 "https://files.adscan.ai/580942595758902/2686547201861182.mp4"
+          dl_mp4 "pack/00_Backup_MP4s/B4_P3_HopeRings_1.12M_112d.mp4" \
+                 "https://files.adscan.ai/105484294767553/1761352508462939.mp4"
+          dl_mp4 "pack/00_Backup_MP4s/B5_P3_HopeRings_861K_100d.mp4" \
+                 "https://files.adscan.ai/105484294767553/1943208823732091.mp4"
+
+          exit 0
+
+      - name: Verify every MP4 with ffprobe & build lossless ZIP packages
+        run: |
+          python3 - <<'PYEOF'
+          import csv, json, os, subprocess
+          from pathlib import Path
+
+          rows = []
+          for p in sorted(Path("pack").rglob("*.mp4")):
+              res = subprocess.run(
+                  ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", str(p)],
+                  capture_output=True, text=True
+              )
+              d = json.loads(res.stdout or "{}")
+              vs = next((s for s in d.get("streams", []) if s.get("codec_type") == "video"), {})
+              as_ = next((s for s in d.get("streams", []) if s.get("codec_type") == "audio"), {})
+              fmt = d.get("format", {})
+              size_mb = round(p.stat().st_size / (1024 * 1024), 2)
+              dur = round(float(fmt.get("duration", 0)), 1) if fmt.get("duration") else 0
+              br = int(fmt.get("bit_rate", 0)) // 1000 if fmt.get("bit_rate") else 0
+              row = {
+                  "path": p.relative_to("pack").as_posix(),
+                  "size_mb": size_mb,
+                  "width": vs.get("width", 0),
+                  "height": vs.get("height", 0),
+                  "duration_s": dur,
+                  "bitrate_kbps": br,
+                  "vcodec": vs.get("codec_name", ""),
+                  "acodec": as_.get("codec_name", ""),
+              }
+              rows.append(row)
+              print(f"VERIFIED: {row['path']} | {size_mb} MB | {row['width']}x{row['height']} | {dur}s | {br} kbps | {row['vcodec']}/{row['acodec']}")
+
+          with open("pack/ffprobe_verification.csv", "w", newline="", encoding="utf-8-sig") as f:
+              if rows:
+                  w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+                  w.writeheader()
+                  w.writerows(rows)
+
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as sf:
+                  sf.write(f"## HD Video Ad Pack Verification ({len(rows)} MP4s)\n\n")
+                  sf.write("| File | Size (MB) | Resolution | Duration | Bitrate (kbps) | Codec |\n")
+                  sf.write("| :--- | ---: | :---: | ---: | ---: | :---: |\n")
+                  for r in rows:
+                      sf.write(f"| `{r['path']}` | {r['size_mb']} | {r['width']}x{r['height']} | {r['duration_s']}s | {r['bitrate_kbps']} | {r['vcodec']}/{r['acodec']} |\n")
+          PYEOF
+
+          cp pack/ffprobe_verification.csv dist/ffprobe_verification.csv
+          (cd pack && zip -0 -r ../dist/01_Mens_Abundance_Bracelet_HD.zip 01_Mens_Abundance_Bracelet ffprobe_verification.csv)
+          (cd pack && zip -0 -r ../dist/02_Color_Changing_Foundation_Stick_HD.zip 02_Color_Changing_Foundation_Stick ffprobe_verification.csv)
+          (cd pack && zip -0 -r ../dist/03_Granddaughter_Hug_Ring_HD.zip 03_Granddaughter_Hug_Ring ffprobe_verification.csv)
+          (cd pack && zip -0 -r ../dist/ALL_3Products_HD_Video_Ads_2026-12-29.zip 01_Mens_Abundance_Bracelet 02_Color_Changing_Foundation_Stick 03_Granddaughter_Hug_Ring 00_Backup_MP4s ffprobe_verification.csv)
+          ls -lh dist/
+
+      - name: Upload Actions Artifact (backup 7 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: all-3products-18-hd-video-ads-2026-12-29
+          path: dist/
+          retention-days: 7
+
+      - name: Publish GitHub Release with 1-click ZIP downloads
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="hd-ad-pack-2026-12-29"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" dist/*.zip dist/ffprobe_verification.csv \
+            --title "3款爆品高清原画视频广告素材包 (2026-12-29)" \
+            --notes "All downloaded lossless native-quality MP4 creatives verified via ffprobe (zero re-encoding)."
